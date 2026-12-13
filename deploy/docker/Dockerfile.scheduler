@@ -1,0 +1,6 @@
+FROM eclipse-temurin:17-jre
+WORKDIR /app
+COPY pod-scheduler-server/scheduler-server/target/scheduler-server.jar /app/scheduler-server.jar
+ENV JAVA_OPTS="-Xmx384m"
+EXPOSE 8080
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/scheduler-server.jar"]

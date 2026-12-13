@@ -1,0 +1,98 @@
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+
+spring:
+  application:
+    name: scheduler-server
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  datasource:
+    # scheduler 直连 PostgreSQL，不经过 PgBouncer（Flyway 依赖会话级 advisory lock，方案 12.5）
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/sched}
+    username: ${DB_USER:sched}
+    password: ${DB_PASSWORD:sched}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 5000
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    # 业务表（biz_video_task 等）可能与调度表在同一个库/schema：基线设为 0，V1 仍会执行
+    baseline-on-migrate: true
+    baseline-version: 0
+  jackson:
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_ADDR:localhost:8848}
+        namespace: ${NACOS_NAMESPACE:pod-scheduler}
+        register-enabled: false          # 只有主节点注册（SchedulerRegistration）
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
+    loadbalancer:
+      cache:
+        ttl: 5s
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 2000
+            read-timeout: 10000
+            logger-level: basic
+
+sched:
+  internal-token: ${SCHED_INTERNAL_TOKEN:}
+
+scheduler:
+  instance-id: ${POD_NAME:${HOSTNAME:scheduler-local}}
+  pools:
+    MANAGER: { service: task-manager-agent,   role: manager }
+    ALGO_A:  { service: task-executor-algo-a, role: executor, resource: cpu,     algorithm: algo-a }
+    ALGO_B:  { service: task-executor-algo-b, role: executor, resource: cpu-gpu, algorithm: algo-b }
+  stage-routing: { 1: ALGO_A, 2: ALGO_B }
+  final-stage: 3
+  reservation-ttl: 60s
+  nacos-full-refresh: 10s
+  pod-group: POD_POOL
+  dispatch:
+    fallback-interval: 200ms    # 兜底轮询；正常由事件唤醒
+    feign-threads: 16           # 异步下发线程池
+    receive-batch: 16
+    receive-invisible: 60s
+  leader:
+    lease: 15s
+    renew-interval: 5s
+    warmup: ${SCHEDULER_WARMUP:10s}
+  manager-lost-grace: 30s
+  manager-lost-sweep-interval: 60s
+  manager-lost-sweep-age: 2m
+  rocketmq:
+    endpoints: ${ROCKETMQ_PROXY:localhost:8081}
+    topic: TASK_SCHEDULE
+    consumer-group: GID_SCHEDULER_SERVER
+  task-source:
+    table: biz_video_task
+    task-id-column: task_id
+    oss-path-column: oss_path
+  dev-endpoints: ${SCHEDULER_DEV_ENDPOINTS:false}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+logging:
+  pattern:
+    level: "%5p [%X{taskId:-}]"
+  level:
+    com.alibaba.nacos: WARN
+    org.apache.rocketmq: WARN

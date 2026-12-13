@@ -1,0 +1,9 @@
+# pod-agent 镜像；executor 角色会在同一容器内以 localhost:9000 启动 algo-mock，模拟“同 Pod 内的算法容器”
+FROM eclipse-temurin:17-jre
+WORKDIR /app
+COPY pod-agent/pod-agent-app/target/pod-agent.jar /app/pod-agent.jar
+COPY algo-mock/target/algo-mock.jar /app/algo-mock.jar
+COPY deploy/docker/agent-entrypoint.sh /app/entrypoint.sh
+RUN chmod +x /app/entrypoint.sh && mkdir -p /agent-state /data/tasks
+EXPOSE 8080
+ENTRYPOINT ["/app/entrypoint.sh"]

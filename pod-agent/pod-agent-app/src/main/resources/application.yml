@@ -1,0 +1,101 @@
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+
+spring:
+  application:
+    name: pod-agent
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  datasource:
+    # 生产经 PgBouncer（transaction 模式），所以加 prepareThreshold=0（方案 12.5）
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/sched?prepareThreshold=0}
+    username: ${DB_USER:sched}
+    password: ${DB_PASSWORD:sched}
+    hikari:
+      maximum-pool-size: 2
+      minimum-idle: 0          # 不保留空闲连接
+      idle-timeout: 30000        # 30s（Hikari 只接受毫秒）
+      connection-timeout: 5000   # 5s
+      max-lifetime: 600000       # 10m
+  jackson:
+    default-property-inclusion: non_null
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_ADDR:localhost:8848}
+        namespace: ${NACOS_NAMESPACE:pod-scheduler}
+        register-enabled: false          # 由 NacosRegistrar 控制注册时机和元数据
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
+    loadbalancer:
+      cache:
+        ttl: 5s
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 2000
+            read-timeout: 10000
+            logger-level: basic
+
+sched:
+  internal-token: ${SCHED_INTERNAL_TOKEN:}
+
+agent:
+  pod:
+    name: ${POD_NAME}
+    ip: ${POD_IP}
+    node: ${NODE_NAME:}
+    port: ${server.port:8080}
+    role: ${POD_ROLE}                    # manager / executor
+    resource: ${POD_RESOURCE:}           # cpu / cpu-gpu
+    algorithm: ${POD_ALGORITHM:}         # algo-a / algo-b
+    version: ${POD_VERSION:}
+  state-file: ${AGENT_STATE_FILE:/agent-state/state.json}
+  data-root: ${AGENT_DATA_ROOT:/data/tasks}
+  final-stage: 3
+  stage-algorithms: { 1: algo-a, 2: algo-b }
+  manager-service: task-manager-agent
+  pod-group: POD_POOL
+  manager:
+    apply-resend-interval: 30s
+    retry-delay: 3s
+    executor-lost-grace: 30s
+    job-poll-interval: 30s
+    lost-check-interval: 5s
+    default-prepare-timeout: 2h
+  executor:
+    status-poll-interval: ${AGENT_STATUS_POLL:5s}
+    crash-threshold: 3
+    reserved-check-interval: 30s
+    reserved-grace-after-deadline: 10m
+  algorithm:
+    base-url: ${ALGO_BASE_URL:http://localhost:9000}
+  oss:
+    endpoint: ${OSS_ENDPOINT:}
+    region: ${OSS_REGION:us-east-1}
+    access-key: ${OSS_ACCESS_KEY:}
+    secret-key: ${OSS_SECRET_KEY:}
+    path-style: true
+    base-timeout: 5m
+    min-bandwidth-per-second: 20MB
+  algorithm-timeout:
+    algo-a: { base: "${ALGO_A_TIMEOUT_BASE:10m}", per-gb: 4m, factor: 3.0, max: 12h, stall: "${ALGO_STALL:30m}" }
+    algo-b: { base: "${ALGO_B_TIMEOUT_BASE:10m}", per-gb: 8m, factor: 3.0, max: 24h, stall: "${ALGO_STALL:30m}" }
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+logging:
+  pattern:
+    level: "%5p [%X{taskId:-}]"
+  level:
+    com.alibaba.nacos: WARN

@@ -1,0 +1,13 @@
+server:
+  port: ${ALGO_PORT:9000}
+spring:
+  application:
+    name: algo-mock
+  main:
+    banner-mode: off
+algo:
+  name: ${ALGO_NAME:algo-a}
+  base-seconds: ${ALGO_BASE_SECONDS:8}
+  seconds-per-mb: ${ALGO_SECONDS_PER_MB:1}
+  data-root: ${AGENT_DATA_ROOT:/data/tasks}
+  startup-delay-ms: ${ALGO_STARTUP_DELAY_MS:0}

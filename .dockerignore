@@ -1,0 +1,5 @@
+**
+!pod-scheduler-server/scheduler-server/target/scheduler-server.jar
+!pod-agent/pod-agent-app/target/pod-agent.jar
+!algo-mock/target/algo-mock.jar
+!deploy/docker/*.sh
